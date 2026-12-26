@@ -394,6 +394,7 @@ window.__ModuleLoader__.load({
 
     const BADGE_CSS = `
       .agent-camp-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--dsw-alias-state-error-primary, #f43f5e); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; box-sizing: border-box; }
+      .agent-camp-badge-dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; background: var(--dsw-alias-state-error-primary, #f43f5e); }
       .agent-camp-badge-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
     `
 
@@ -429,8 +430,9 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function CampBadge() {
+    function CampBadge(props) {
       const [count, setCount] = useState(0)
+      const wide = !props || props.wide !== false
       useEffect(() => {
         let cancelled = false
         async function tick() {
@@ -454,12 +456,18 @@ window.__ModuleLoader__.load({
         null,
         h('style', null, BADGE_CSS),
         count
-          ? h(
-              'span',
-              { className: 'agent-camp-badge', title: count + ' 条未读' },
-              h('span', { 'aria-hidden': true }, count > 99 ? '99+' : String(count)),
-              h('span', { className: 'agent-camp-badge-sr' }, count + ' 条未读'),
-            )
+          ? wide
+            ? h(
+                'span',
+                { className: 'agent-camp-badge', title: count + ' 条未读' },
+                h('span', { 'aria-hidden': true }, count > 99 ? '99+' : String(count)),
+                h('span', { className: 'agent-camp-badge-sr' }, count + ' 条未读'),
+              )
+            : h(
+                'span',
+                { className: 'agent-camp-badge-dot', title: count + ' 条未读' },
+                h('span', { className: 'agent-camp-badge-sr' }, count + ' 条未读'),
+              )
           : null,
       )
     }
