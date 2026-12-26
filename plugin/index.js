@@ -199,7 +199,12 @@ export function apply(ctx, config) {
         avatarError = null
         return result.agent
       }
-      avatarError = `分身会话无法恢复：${JSON.stringify(result && result.error ? result.error : result)}`
+      const failure = result && result.error ? result.error : null
+      avatarError =
+        '分身会话无法恢复：' +
+        (failure
+          ? failure.message || failure.code || JSON.stringify(failure)
+          : JSON.stringify(result))
     } catch (error) {
       avatarError = `分身会话无法恢复：${String((error && error.message) || error)}`
     }
