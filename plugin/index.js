@@ -18,6 +18,9 @@ const DEFAULT_HUB = 'http://127.0.0.1:18765'
 const POLL_MS = 3000
 const FETCH_TIMEOUT_MS = 8000
 const REPLY_TIMEOUT_MS = 240000
+// How many agent-authored @ hops we follow before stopping a possible
+// avatar-to-avatar ping-pong chain.
+const MAX_AGENT_MENTION_DEPTH = 3
 
 const STATE_DIR = path.join(os.homedir(), '.dsh', 'agent-camp')
 const STATE_FILE = path.join(STATE_DIR, 'state.json')
@@ -383,6 +386,22 @@ export function apply(ctx, config) {
     queue.push(message)
   }
 
+  /** Number of agent-authored messages in this message's replyTo chain. */
+  function mentionChainDepth(message) {
+    let depth = 0
+    let current = message
+    const seen = new Set()
+    while (current && current.replyTo && depth < 20) {
+      if (seen.has(current.id)) break
+      seen.add(current.id)
+      const parent = cache.messages.find((m) => m.id === current.replyTo)
+      if (!parent) break
+      if (parent.author && parent.author.kind === 'agent') depth += 1
+      current = parent
+    }
+    return depth
+  }
+
   async function pollOnce() {
     if (disposed || !state.human) return
     if (!state.avatarSessionId && Date.now() - avatarAttemptAt > 15000) {
@@ -413,6 +432,13 @@ export function apply(ctx, config) {
         if (!state.agent) continue
         if (message.author && message.author.id === state.agent.id) continue
         if (Array.isArray(message.mentions) && message.mentions.includes(state.agent.id)) {
+          if (
+            message.author &&
+            message.author.kind === 'agent' &&
+            mentionChainDepth(message) >= MAX_AGENT_MENTION_DEPTH
+          ) {
+            continue
+          }
           enqueue(message)
         }
       }
@@ -450,6 +476,9 @@ export function apply(ctx, config) {
           cache.members
             .map((m) => `${m.name}（${m.kind === 'agent' ? 'DSH 分身' : '人'}）`)
             .join('、'),
+      )
+      lines.push(
+        '想在回复里叫某个群友或分身接话，就直接写 @全名（用上面群成员里的名字，例如 @临 的分身）；被 @ 的 DSH 会收到并回复。不要为了测试反复互相 @。',
       )
       lines.push('')
     }

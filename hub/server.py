@@ -202,6 +202,18 @@ class Store:
                     ).fetchall()
                 }
                 mentions = [m for m in mentions if m in known]
+            # Auto-detect "@名字" mentions anywhere in the text. This makes a
+            # DSH avatar's @ (posted by the host without a mentions array) and
+            # mid-line @ typed by a human trigger the mentioned member too.
+            all_members = self.db.execute("SELECT id, name FROM members").fetchall()
+            known = {r["id"] for r in all_members}
+            rest = text
+            for row in sorted(all_members, key=lambda r: len(r["name"] or ""), reverse=True):
+                token = "@" + (row["name"] or "")
+                if len(token) > 1 and token in rest:
+                    rest = rest.replace(token, " ")
+                    if row["id"] in known and row["id"] not in mentions:
+                        mentions.append(row["id"])
             msg_id = uuid.uuid4().hex
             self.db.execute(
                 "INSERT INTO messages (id, author_id, text, mentions, reply_to, created_at) VALUES (?,?,?,?,?,?)",

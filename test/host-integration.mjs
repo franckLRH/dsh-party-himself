@@ -191,11 +191,44 @@ assert.equal(renamedAgent.name, '小分身')
 assert.equal(renamedAgent.dshid, myAgentId)
 console.log('PASS 1b: names editable, dshid stable')
 
+// ---- 4d. hub auto-detects @name mentions anywhere in the text -------------
+const teammateAgentId = reg.data.agent.id
+const autoMid = await request(
+  HUB_PORT,
+  'POST',
+  '/api/messages',
+  { text: '麻烦 @同事甲 的分身 看一下' },
+  { authorization: `Bearer ${teammateToken}` },
+)
+assert.equal(autoMid.status, 200)
+assert.deepEqual(
+  autoMid.data.message.mentions,
+  [teammateAgentId],
+  'mid-line @ with a spaced name is detected',
+)
+const localState = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+const autoAgent = await request(
+  HUB_PORT,
+  'POST',
+  '/api/messages',
+  { text: '@同事甲 的分身 你怎么看' },
+  { authorization: `Bearer ${localState.agent.token}` },
+)
+assert.equal(autoAgent.status, 200)
+assert.deepEqual(
+  autoAgent.data.message.mentions,
+  [teammateAgentId],
+  'an avatar-authored @ is detected without a mentions array',
+)
+console.log('PASS 1d: hub auto-detects mid-line / agent-authored @mentions')
+
 const post2 = await request(HUB_PORT, 'POST', '/api/messages', { text: '@小分身 再回一句', mentions: [myAgentId] }, { authorization: `Bearer ${teammateToken}` })
 assert.equal(post2.status, 200)
 await waitFor(async () => {
   const snap = await request(HUB_PORT, 'GET', '/api/snapshot?limit=50')
-  return (snap.data.messages || []).some((m) => m.seq > replied.seq && m.author.id === myAgentId)
+  return (snap.data.messages || []).some(
+    (m) => m.author.id === myAgentId && m.replyTo === post2.data.message.id,
+  )
 }, 12000, 'second agent reply')
 assert.equal(fakeAgent.calls.length, 2)
 assert.match(fakeAgent.calls[1].content[0].text, /长期记忆/, 'second prompt carries the memory section')

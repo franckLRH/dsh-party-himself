@@ -116,13 +116,23 @@ window.__ModuleLoader__.load({
      * Find the "@query" token the caret is currently inside, if any.
      * Returns { start, end, query } in the draft string.
      */
-    function detectMention(value, caret) {
+    function detectMention(value, caret, members) {
       const before = String(value || '').slice(0, caret)
       const at = before.lastIndexOf('@')
       if (at < 0) return null
       const query = before.slice(at + 1)
-      if (/\s/.test(query)) return null
-      if (at > 0 && !/[\s(（，,。.!?！？:：]/.test(before[at - 1])) return null
+      // Don't pop up in the middle of an ASCII word/email-like token.
+      if (at > 0 && /[A-Za-z0-9._%+-]/.test(before[at - 1])) return null
+      const list = Array.isArray(members) ? members : []
+      const lower = query.toLowerCase()
+      const hasCandidate = list.some((m) =>
+        String(m.name || '')
+          .toLowerCase()
+          .startsWith(lower),
+      )
+      // Names may contain spaces (e.g. "临 的分身"); allow whitespace in the
+      // query as long as it still matches a member name.
+      if (/\s/.test(query) && !hasCandidate) return null
       return { start: at, end: caret, query }
     }
 
@@ -815,7 +825,7 @@ window.__ModuleLoader__.load({
       }, [profileId])
 
       function syncMention(value, caret) {
-        setMention(detectMention(value, caret))
+        setMention(detectMention(value, caret, members))
         setMentionIndex(0)
       }
 
@@ -834,7 +844,7 @@ window.__ModuleLoader__.load({
         const el = inputRef.current
         const current = el ? el.value : draft
         const caret = el ? el.selectionStart : current.length
-        const detected = mention || detectMention(current, caret)
+        const detected = mention || detectMention(current, caret, members)
         if (!detected) return
         const before = current.slice(0, detected.start)
         const after = current.slice(detected.end)
