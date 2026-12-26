@@ -1088,6 +1088,9 @@ window.__ModuleLoader__.load({
           snapshot.privateError
             ? h('div', { className: 'agent-camp-err' }, snapshot.privateError)
             : null,
+          actionError
+            ? h('div', { className: 'agent-camp-err' }, actionError)
+            : null,
           h(
             'div',
             { className: 'agent-camp-composer-wrap' },

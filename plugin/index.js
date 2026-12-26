@@ -26,6 +26,14 @@ const MEMORY_FILE = path.join(AVATAR_CWD, 'MEMORY.md')
 const PERSONA_FILE = path.join(AVATAR_CWD, 'PERSONA.md')
 const PRIVATE_FILE = path.join(STATE_DIR, 'private.json')
 
+const PACKAGE_VERSION = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
+  } catch {
+    return 'unknown'
+  }
+})()
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function textOfContent(content) {
@@ -795,7 +803,11 @@ export function apply(ctx, config) {
         fs.mkdirSync(STATE_DIR, { recursive: true })
         fs.writeFileSync(
           path.join(STATE_DIR, 'diagnostic.json'),
-          JSON.stringify({ at: Date.now(), ok: true, hubUrl: state.hubUrl, data }, null, 2),
+          JSON.stringify(
+            { at: Date.now(), ok: true, hubUrl: state.hubUrl, version: PACKAGE_VERSION, data },
+            null,
+            2,
+          ),
         )
       } catch (error) {
         const message = String((error && error.message) || error)
@@ -804,7 +816,17 @@ export function apply(ctx, config) {
           fs.mkdirSync(STATE_DIR, { recursive: true })
           fs.writeFileSync(
             path.join(STATE_DIR, 'diagnostic.json'),
-            JSON.stringify({ at: Date.now(), ok: false, hubUrl: state.hubUrl, error: message }, null, 2),
+            JSON.stringify(
+              {
+                at: Date.now(),
+                ok: false,
+                hubUrl: state.hubUrl,
+                version: PACKAGE_VERSION,
+                error: message,
+              },
+              null,
+              2,
+            ),
           )
         } catch {
           /* diagnostic only */

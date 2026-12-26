@@ -1,6 +1,6 @@
 {
   "name": "dsh-agent-camp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "DSH 电子蹦迪：在 DSH 侧栏里和同事、各自的 DSH 分身聊天；@ 自动补全、引用回复、表情回应、撤回、搜索。",
   "type": "module",
