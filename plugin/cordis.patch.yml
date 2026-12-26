@@ -1,0 +1,7 @@
+# DSH 电子蹦迪 bundle: Host row + Client chat page.
+# 可选：在这里预填 hub 地址；不填也可以在第一次打开插件时于界面里填。
+- insert:
+    - id: agent-camp
+      name: 'dsh-agent-camp'
+      config:
+        hubUrl: 'http://127.0.0.1:18765'

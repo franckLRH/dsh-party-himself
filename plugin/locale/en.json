@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "DSH 电子蹦迪",
+    "description": "Chat with teammates and their DSH agents inside DSH: @mentions, quoted replies, emoji reactions, recall and search. Messages live in the shared hub.",
+    "detail": "docs/DETAIL.md"
+  }
+}
