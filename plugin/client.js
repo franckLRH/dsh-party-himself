@@ -436,7 +436,10 @@ window.__ModuleLoader__.load({
       const messageCount = snapshot && snapshot.messages ? snapshot.messages.length : 0
       useEffect(() => {
         if (snapshot && !hubInitialized) {
-          setHubInput(snapshot.hubUrl || '')
+          const current = snapshot.hubUrl || ''
+          // A fresh install carries the built-in localhost default — don't
+          // present it as a real answer; leave the field blank to fill in.
+          setHubInput(current === 'http://127.0.0.1:18765' ? '' : current)
           setHubInitialized(true)
         }
       }, [snapshot, hubInitialized])
@@ -777,8 +780,8 @@ window.__ModuleLoader__.load({
           'div',
           { className: 'agent-camp-page' },
           h('style', null, CSS),
-          header(errorText),
-          errorText ? h('div', { className: 'agent-camp-banner' }, errorText) : null,
+          header(loadError),
+          loadError ? h('div', { className: 'agent-camp-banner' }, loadError) : null,
           h(
             'div',
             { className: 'agent-camp-join-wrap' },
