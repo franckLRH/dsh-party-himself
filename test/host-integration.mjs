@@ -171,6 +171,7 @@ assert.equal(replied.replyTo, post.data.message.id)
 assert.equal(fakeAgent.calls.length, 1, 'avatar session woken exactly once')
 assert.match(fakeAgent.calls[0].content[0].text, /DSH 电子蹦迪/)
 assert.match(fakeAgent.calls[0].content[0].text, /@ 你/)
+assert.equal(fakeAgent.calls[0].role, 'user', 'followup messages carry the required role')
 console.log('PASS 1: join -> @mention -> avatar followup -> reply posted to hub')
 
 // ---- 4b. long-term memory file is written and re-fed on the next mention ---
@@ -265,6 +266,9 @@ assert.ok(
 )
 assert.ok(!privateState.data.privateMessages.some((m) => m.text.includes('PERSONA_ADD')))
 assert.match(privateState.data.persona, /只回应 @ 你的人/)
+const privateCall = fakeAgent.calls.find((call) => call.content[0].text.includes('【私聊'))
+assert.ok(privateCall, 'private followup sent')
+assert.equal(privateCall.role, 'user')
 console.log('PASS 2c: private chat reply -> PERSONA_ADD lines written to PERSONA.md')
 
 replyText = '收到。'

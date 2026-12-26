@@ -185,38 +185,55 @@ export function apply(ctx, config) {
     }
   })
 
-  async function resolveAvatarAgent() {
-    const sessionId = state.avatarSessionId
-    if (!sessionId) return null
-    try {
-      const agent = ctx.agents.get(sessionId)
-      if (agent) {
-        avatarError = null
-        return agent
-      }
-      const result = await ctx.sessionController.resolveAgent(sessionId)
-      if (result && result.agent) {
-        avatarError = null
-        return result.agent
-      }
-      const failure = result && result.error ? result.error : null
-      avatarError =
-        '分身会话无法恢复：' +
-        (failure
-          ? failure.message || failure.code || JSON.stringify(failure)
-          : JSON.stringify(result))
-    } catch (error) {
-      avatarError = `分身会话无法恢复：${String((error && error.message) || error)}`
-    }
-    lastError = avatarError
+  function writeAvatarDiag(ok, error) {
     try {
       fs.writeFileSync(
         AVATAR_DIAG_FILE,
-        JSON.stringify({ at: Date.now(), sessionId, error: avatarError }, null, 2),
+        JSON.stringify(
+          {
+            at: Date.now(),
+            sessionId: state.avatarSessionId,
+            ok,
+            ...(error ? { error } : {}),
+          },
+          null,
+          2,
+        ),
       )
     } catch {
       /* diagnostic only */
     }
+  }
+
+  async function resolveAvatarAgent() {
+    const sessionId = state.avatarSessionId
+    if (!sessionId) return null
+    let agent = null
+    try {
+      agent = ctx.agents.get(sessionId) || null
+      if (!agent) {
+        const result = await ctx.sessionController.resolveAgent(sessionId)
+        if (result && result.agent) {
+          agent = result.agent
+        } else {
+          const failure = result && result.error ? result.error : null
+          avatarError =
+            '分身会话无法恢复：' +
+            (failure
+              ? failure.message || failure.code || JSON.stringify(failure)
+              : JSON.stringify(result))
+        }
+      }
+    } catch (error) {
+      avatarError = `分身会话无法恢复：${String((error && error.message) || error)}`
+    }
+    if (agent) {
+      avatarError = null
+      writeAvatarDiag(true)
+      return agent
+    }
+    lastError = avatarError
+    writeAvatarDiag(false, avatarError)
     return null
   }
 
@@ -448,6 +465,7 @@ export function apply(ctx, config) {
     const beforeSeq = before ? before.seq : -1
     try {
       agent.followup({
+        role: 'user',
         content: [{ type: 'text', text: buildPrompt(message) }],
         source: { kind: 'user' },
       })
@@ -535,6 +553,7 @@ export function apply(ctx, config) {
     const beforeSeq = before ? before.seq : -1
     try {
       agent.followup({
+        role: 'user',
         content: [{ type: 'text', text: buildPrivatePrompt(text) }],
         source: { kind: 'user' },
       })
