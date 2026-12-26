@@ -299,6 +299,28 @@ assert.ok(r.data.members.some((m) => m.kind === 'agent'))
 assert.equal(r.data.error, null)
 console.log('PASS 3: state shows messages, members, avatars')
 
+let badge = null
+await waitFor(
+  async () => {
+    try {
+      const b = await call('GET', '/api/agent-camp/badge')
+      badge = b
+      return b.data.messages.length >= 3
+    } catch {
+      return false
+    }
+  },
+  8000,
+  'badge cache populated',
+)
+assert.equal(badge.status, 200)
+assert.equal(badge.data.joined, true)
+assert.ok(badge.data.latestSeq >= 3)
+assert.ok(badge.data.messages.every((m) => m.author && typeof m.author.id === 'string'))
+assert.ok(badge.data.privateMessages.some((m) => m.role === 'agent'))
+assert.equal(badge.data.messages[0].text, undefined, 'badge payload stays compact')
+console.log('PASS 3b: badge endpoint returns compact unread data')
+
 // ---- cleanup ---------------------------------------------------------------
 for (const c of cleanups) c()
 hostServer.closeAllConnections?.()

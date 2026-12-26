@@ -361,6 +361,9 @@ window.__ModuleLoader__.load({
       .agent-camp-persona-head { font-size: 13px; font-weight: 600; }
       .agent-camp-persona-sub { font-size: 11px; color: var(--dsw-alias-label-secondary); line-height: 1.5; }
       .agent-camp-persona-body { flex: 1; min-height: 0; overflow-y: auto; margin: 0; white-space: pre-wrap; word-break: break-word; font: inherit; font-size: 12px; line-height: 1.6; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; padding: 10px 12px; }
+      .agent-camp-msgrow.mention-me { background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 14%, transparent); border-radius: 12px; box-shadow: inset 3px 0 0 var(--dsw-alias-state-warn-primary); padding: 4px 6px; margin-left: -6px; margin-right: -6px; }
+      .agent-camp-msgrow.mention-me.mine { box-shadow: inset -3px 0 0 var(--dsw-alias-state-warn-primary); }
+      .agent-camp-mention-you { font-size: 10px; font-weight: 600; line-height: 1.4; padding: 0 5px; border-radius: 4px; color: var(--dsw-alias-state-warn-label, var(--dsw-alias-state-warn-primary)); background: var(--dsw-alias-state-warn-tertiary, color-mix(in srgb, var(--dsw-alias-state-warn-primary) 16%, transparent)); border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 35%, transparent); }
     `
 
     function CampIcon(props) {
@@ -381,6 +384,83 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M4 5.5h16v10H9l-5 4z' }),
         h('circle', { cx: 9, cy: 10.5, r: 1, fill: 'currentColor', stroke: 'none' }),
         h('circle', { cx: 15, cy: 10.5, r: 1, fill: 'currentColor', stroke: 'none' }),
+      )
+    }
+
+    const READ_SEQ_KEY = 'dsh-agent-camp.readSeq'
+    const READ_PRIVATE_KEY = 'dsh-agent-camp.readPrivateTs'
+    let campMounted = false
+    let campTab = 'plaza'
+
+    const BADGE_CSS = `
+      .agent-camp-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--dsw-alias-state-error-primary, #f43f5e); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; box-sizing: border-box; }
+      .agent-camp-badge-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    `
+
+    function computeUnread(snapshot) {
+      if (!snapshot || !snapshot.joined) return 0
+      try {
+        const visible =
+          typeof document === 'undefined' || document.visibilityState !== 'hidden'
+        const viewingPlaza = campMounted && campTab === 'plaza' && visible
+        const viewingPrivate = campMounted && campTab === 'private' && visible
+        const latestSeq = Number(snapshot.latestSeq) || 0
+        const storedSeq = window.localStorage.getItem(READ_SEQ_KEY)
+        let readSeq = storedSeq === null ? latestSeq : Number(storedSeq) || 0
+        const storedPrivate = window.localStorage.getItem(READ_PRIVATE_KEY)
+        let readPrivate = storedPrivate === null ? Date.now() : Number(storedPrivate) || 0
+        if (viewingPlaza) readSeq = latestSeq
+        if (viewingPrivate) readPrivate = Date.now()
+        window.localStorage.setItem(READ_SEQ_KEY, String(readSeq))
+        window.localStorage.setItem(READ_PRIVATE_KEY, String(readPrivate))
+        const humanId = snapshot.human && snapshot.human.id
+        const plazaUnread = (snapshot.messages || []).filter(
+          (message) =>
+            Number(message.seq) > readSeq &&
+            message.author &&
+            message.author.id !== humanId,
+        ).length
+        const privateUnread = (snapshot.privateMessages || []).filter(
+          (message) => message.role === 'agent' && (Number(message.ts) || 0) > readPrivate,
+        ).length
+        return plazaUnread + privateUnread
+      } catch {
+        return 0
+      }
+    }
+
+    function CampBadge() {
+      const [count, setCount] = useState(0)
+      useEffect(() => {
+        let cancelled = false
+        async function tick() {
+          try {
+            const data = await call('/badge')
+            if (cancelled) return
+            setCount(computeUnread(data))
+          } catch {
+            /* hub unreachable — keep the last count */
+          }
+        }
+        void tick()
+        const timer = window.setInterval(tick, 2500)
+        return () => {
+          cancelled = true
+          window.clearInterval(timer)
+        }
+      }, [])
+      return h(
+        React.Fragment,
+        null,
+        h('style', null, BADGE_CSS),
+        count
+          ? h(
+              'span',
+              { className: 'agent-camp-badge', title: count + ' 条未读' },
+              h('span', { 'aria-hidden': true }, count > 99 ? '99+' : String(count)),
+              h('span', { className: 'agent-camp-badge-sr' }, count + ' 条未读'),
+            )
+          : null,
       )
     }
 
@@ -458,6 +538,17 @@ window.__ModuleLoader__.load({
         const el = privateListRef.current
         if (el) el.scrollTop = el.scrollHeight
       }, [privateCount, tab])
+
+      useEffect(() => {
+        campMounted = true
+        return () => {
+          campMounted = false
+        }
+      }, [])
+
+      useEffect(() => {
+        campTab = tab
+      }, [tab])
 
       useEffect(() => {
         if (!snapshot || !snapshot.joined) return
@@ -888,6 +979,7 @@ window.__ModuleLoader__.load({
       const messages = snapshot.messages || []
       const members = snapshot.members || []
       const myAgentId = snapshot.agent ? snapshot.agent.id : null
+      const myHumanId = snapshot.human ? snapshot.human.id : null
       const mentionMatches = mention
         ? members.filter((m) => m.name.toLowerCase().includes(mention.query.toLowerCase()))
         : []
@@ -1261,6 +1353,11 @@ window.__ModuleLoader__.load({
                       const isSelf = Boolean(
                         snapshot.human && message.author.id === snapshot.human.id,
                       )
+                      const mentionsMe =
+                        !isSelf &&
+                        Array.isArray(message.mentions) &&
+                        ((myAgentId && message.mentions.includes(myAgentId)) ||
+                          (myHumanId && message.mentions.includes(myHumanId)))
                       const prev = index > 0 ? messages[index - 1] : null
                       const newDay = !prev || dayKey(prev.createdAt) !== dayKey(message.createdAt)
                       const cont =
@@ -1272,7 +1369,8 @@ window.__ModuleLoader__.load({
                         'agent-camp-msgrow' +
                         (isAgent ? ' agent' : '') +
                         (isSelf ? ' mine' : '') +
-                        (cont ? ' cont' : '')
+                        (cont ? ' cont' : '') +
+                        (mentionsMe ? ' mention-me' : '')
                       const canDelete = isSelf || isMyAgent
                       const member = members.find((m) => m.id === message.author.id)
                       const dayNode = newDay
@@ -1332,6 +1430,13 @@ window.__ModuleLoader__.load({
                               'div',
                               { className: 'agent-camp-meta' },
                               h('span', { className: 'agent-camp-name' }, message.author.name),
+                              mentionsMe
+                                ? h(
+                                    'span',
+                                    { className: 'agent-camp-mention-you' },
+                                    '有人 @ 你',
+                                  )
+                                : null,
                               h(
                                 'span',
                                 { className: 'agent-camp-tag' },
@@ -1726,6 +1831,12 @@ window.__ModuleLoader__.load({
           ctx.slots.register(
             { name: 'sidebar.panellist', id: PANEL_ID, order: 20, label: 'DSH 电子蹦迪' },
             CampIcon,
+          ),
+        )
+        ctx.slots.inject('sidebar.panellist.trailing', () =>
+          ctx.slots.register(
+            { name: 'sidebar.panellist.trailing', id: PANEL_ID, order: 20 },
+            CampBadge,
           ),
         )
       },

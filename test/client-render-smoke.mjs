@@ -129,8 +129,19 @@ hooks[0] = {
       reactions: [],
       createdAt: Date.now() - 10000,
     },
+    {
+      seq: 4,
+      id: 'm4',
+      author: { id: 'h2', name: '同事甲', kind: 'human' },
+      text: '@阿黎 你看下这个',
+      mentions: ['h1'],
+      replyTo: null,
+      deleted: false,
+      reactions: [],
+      createdAt: Date.now() - 5000,
+    },
   ],
-  latestSeq: 3,
+  latestSeq: 4,
   avatarSessionId: 'session-x',
   avatarReady: true,
   pending: 0,
@@ -145,6 +156,8 @@ assert.match(joinedText, /撤回了一条消息/)
 assert.match(joinedText, /阿黎 👍/, 'reaction pill shows the reactor name then the emoji')
 assert.match(joinedText, /今天/)
 assert.match(joinedText, /群友/)
+assert.match(joinedText, /有人 @ 你/, 'a message that mentions me gets a highlight tag')
+assert.ok(JSON.stringify(joined).includes('mention-me'), 'mention row has highlight class')
 assert.ok(JSON.stringify(joined).includes('搜索聊天记录'), 'search input placeholder is rendered')
 assert.doesNotMatch(joinedText, /我的分身：/) // old top line is gone
 

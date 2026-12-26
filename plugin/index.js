@@ -836,6 +836,25 @@ export function apply(ctx, config) {
         }
         return sendJson(res, 200, await clientState())
       }
+      if (req.method === 'GET' && sub === '/badge') {
+        if (!state.human || !state.agent) {
+          return sendJson(res, 200, { ok: true, joined: false })
+        }
+        const latestSeq = cache.messages.length
+          ? cache.messages[cache.messages.length - 1].seq
+          : state.lastSeenSeq || 0
+        return sendJson(res, 200, {
+          ok: true,
+          joined: true,
+          human: { id: state.human.id },
+          latestSeq,
+          messages: cache.messages.map((m) => ({
+            seq: m.seq,
+            author: { id: m.author ? m.author.id : '' },
+          })),
+          privateMessages: privateMessages.slice(-50).map((m) => ({ role: m.role, ts: m.ts })),
+        })
+      }
       return sendJson(res, 404, { ok: false, error: 'not found' })
     } catch (error) {
       return sendJson(res, 500, { ok: false, error: String((error && error.message) || error) })
