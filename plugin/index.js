@@ -25,6 +25,7 @@ const AVATAR_CWD = path.join(STATE_DIR, 'avatar-workspace')
 const MEMORY_FILE = path.join(AVATAR_CWD, 'MEMORY.md')
 const PERSONA_FILE = path.join(AVATAR_CWD, 'PERSONA.md')
 const PRIVATE_FILE = path.join(STATE_DIR, 'private.json')
+const AVATAR_DIAG_FILE = path.join(STATE_DIR, 'avatar-diag.json')
 
 const PACKAGE_VERSION = (() => {
   try {
@@ -109,6 +110,7 @@ export function apply(ctx, config) {
   let busy = false
   let privateActive = false
   let privateError = null
+  let avatarError = null
   let privateMessages = []
   try {
     const stored = JSON.parse(fs.readFileSync(PRIVATE_FILE, 'utf8'))
@@ -186,14 +188,29 @@ export function apply(ctx, config) {
   async function resolveAvatarAgent() {
     const sessionId = state.avatarSessionId
     if (!sessionId) return null
-    let agent = ctx.agents.get(sessionId)
-    if (agent) return agent
     try {
+      const agent = ctx.agents.get(sessionId)
+      if (agent) {
+        avatarError = null
+        return agent
+      }
       const result = await ctx.sessionController.resolveAgent(sessionId)
-      if (result && result.agent) return result.agent
-      lastError = `分身会话无法恢复：${JSON.stringify(result && result.error ? result.error : result)}`
+      if (result && result.agent) {
+        avatarError = null
+        return result.agent
+      }
+      avatarError = `分身会话无法恢复：${JSON.stringify(result && result.error ? result.error : result)}`
     } catch (error) {
-      lastError = `分身会话无法恢复：${String((error && error.message) || error)}`
+      avatarError = `分身会话无法恢复：${String((error && error.message) || error)}`
+    }
+    lastError = avatarError
+    try {
+      fs.writeFileSync(
+        AVATAR_DIAG_FILE,
+        JSON.stringify({ at: Date.now(), sessionId, error: avatarError }, null, 2),
+      )
+    } catch {
+      /* diagnostic only */
     }
     return null
   }
@@ -566,6 +583,9 @@ export function apply(ctx, config) {
           let handled = false
           try {
             handled = await replyPrivate(text)
+          } catch (error) {
+            privateError = `私聊回复失败：${String((error && error.message) || error)}`
+            handled = true
           } finally {
             privateActive = false
           }
@@ -611,6 +631,7 @@ export function apply(ctx, config) {
       persona: readPersona(),
       privatePending: privateActive || privateQueue.length > 0,
       privateError,
+      avatarError,
       error,
     }
   }
