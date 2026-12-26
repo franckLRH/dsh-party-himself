@@ -119,6 +119,22 @@ export function apply(ctx, config) {
   } catch {
     /* first private chat */
   }
+  // Requeue private messages that were left unanswered (e.g. a reload or a
+  // failed reply). Everything after the last non-"me" message is pending.
+  {
+    let lastAnswered = -1
+    for (let i = privateMessages.length - 1; i >= 0; i--) {
+      if (privateMessages[i] && privateMessages[i].role !== 'me') {
+        lastAnswered = i
+        break
+      }
+    }
+    for (let i = lastAnswered + 1; i < privateMessages.length; i++) {
+      if (privateMessages[i] && privateMessages[i].role === 'me') {
+        privateQueue.push(privateMessages[i].text)
+      }
+    }
+  }
   let lastError = null
   let disposed = false
   let avatarBusy = null

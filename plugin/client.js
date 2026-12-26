@@ -414,6 +414,7 @@ window.__ModuleLoader__.load({
       const [privateSending, setPrivateSending] = useState(false)
       const listRef = useRef(null)
       const privateListRef = useRef(null)
+      const privateInputRef = useRef(null)
       const inputRef = useRef(null)
       const caretAfterRef = useRef(null)
       const atBottomRef = useRef(true)
@@ -457,6 +458,12 @@ window.__ModuleLoader__.load({
         const el = privateListRef.current
         if (el) el.scrollTop = el.scrollHeight
       }, [privateCount, tab])
+
+      useEffect(() => {
+        if (!snapshot || !snapshot.joined) return
+        const el = tab === 'private' ? privateInputRef.current : inputRef.current
+        if (el) el.focus()
+      }, [tab, snapshot && snapshot.joined])
 
       useEffect(() => {
         if (snapshot && !hubInitialized) {
@@ -1101,6 +1108,7 @@ window.__ModuleLoader__.load({
               'div',
               { className: 'agent-camp-composer' },
               h('textarea', {
+                ref: privateInputRef,
                 className: 'agent-camp-input',
                 rows: 1,
                 value: privateDraft,
