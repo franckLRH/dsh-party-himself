@@ -239,6 +239,54 @@ r = await call('GET', '/api/agent-camp/search?q=' + encodeURIComponent('引用�
 assert.ok(!r.data.messages.some((m) => m.id === quotedId), 'deleted message excluded from search')
 console.log('PASS 2b: quote reply, emoji reactions, search, recall')
 
+// ---- 5c. private chat: PERSONA.md gets rules, next group prompt uses them --
+replyText = '好的，我会照做。\nPERSONA_ADD: 只回应 @ 你的人\nPERSONA_ADD: 不确定的事直说不知道'
+r = await call('POST', '/api/agent-camp/private/send', {
+  text: '记住：只回应 @ 你的人；不确定的事直说不知道。',
+})
+assert.equal(r.status, 200)
+const personaFile = path.join(tmp, '.dsh', 'agent-camp', 'avatar-workspace', 'PERSONA.md')
+await waitFor(
+  () => fs.existsSync(personaFile) && fs.readFileSync(personaFile, 'utf8').includes('只回应 @ 你的人'),
+  8000,
+  'PERSONA.md written',
+)
+const personaText = fs.readFileSync(personaFile, 'utf8')
+assert.match(personaText, /只回应 @ 你的人/)
+assert.match(personaText, /不确定的事直说不知道/)
+
+const privateState = await call('GET', '/api/agent-camp/state')
+assert.equal(privateState.status, 200)
+assert.ok(privateState.data.privateMessages.some((m) => m.role === 'me'))
+assert.ok(
+  privateState.data.privateMessages.some(
+    (m) => m.role === 'agent' && m.text.includes('好的，我会照做'),
+  ),
+)
+assert.ok(!privateState.data.privateMessages.some((m) => m.text.includes('PERSONA_ADD')))
+assert.match(privateState.data.persona, /只回应 @ 你的人/)
+console.log('PASS 2c: private chat reply -> PERSONA_ADD lines written to PERSONA.md')
+
+replyText = '收到。'
+const callsBeforePersonaPrompt = fakeAgent.calls.length
+const post3 = await request(
+  HUB_PORT,
+  'POST',
+  '/api/messages',
+  { text: '@小分身 记住的规则生效了吗', mentions: [myAgentId] },
+  { authorization: `Bearer ${teammateToken}` },
+)
+assert.equal(post3.status, 200)
+await waitFor(
+  () => fakeAgent.calls.length > callsBeforePersonaPrompt,
+  8000,
+  'group prompt after persona',
+)
+const groupPromptAfterPersona = fakeAgent.calls[callsBeforePersonaPrompt].content[0].text
+assert.match(groupPromptAfterPersona, /PERSONA\.md/)
+assert.match(groupPromptAfterPersona, /只回应 @ 你的人/)
+console.log('PASS 2d: group prompt carries PERSONA.md')
+
 // ---- 6. state exposes messages + members ----------------------------------
 r = await call('GET', '/api/agent-camp/state')
 assert.equal(r.status, 200)

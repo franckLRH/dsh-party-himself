@@ -148,6 +148,30 @@ assert.match(joinedText, /群友/)
 assert.ok(JSON.stringify(joined).includes('搜索聊天记录'), 'search input placeholder is rendered')
 assert.doesNotMatch(joinedText, /我的分身：/) // old top line is gone
 
+// ---- private tab render ----------------------------------------------------
+const tabIndex = hooks.findIndex((value) => value === 'plaza')
+assert.ok(tabIndex >= 0, 'tab state hook found')
+hooks[tabIndex] = 'private'
+hooks[0] = {
+  ...hooks[0],
+  privateMessages: [
+    { id: 'p1', role: 'me', text: '记住：只回应 @ 你的人', ts: Date.now() - 3000 },
+    { id: 'p2', role: 'agent', text: '好的，我会照做。', ts: Date.now() - 2000 },
+    { id: 'p3', role: 'system', text: '已写入 PERSONA.md：只回应 @ 你的人', ts: Date.now() - 1000 },
+  ],
+  persona: '# PERSONA\n\n- 只回应 @ 你的人\n',
+  privatePending: false,
+}
+hookIndex = 0
+const privateScreen = CampPage()
+const privateText = collectText(privateScreen).join(' ')
+assert.match(privateText, /私聊/)
+assert.match(privateText, /PERSONA\.md/)
+assert.match(privateText, /只回应 @ 你的人/)
+assert.match(privateText, /已写入 PERSONA\.md/)
+assert.match(privateText, /记住：只回应 @ 你的人/)
+hooks[tabIndex] = 'plaza'
+
 // ---- third render: join screen --------------------------------------------
 hookIndex = 0
 hooks[0] = { ok: true, joined: false, hubUrl: 'http://example.invalid:18765', messages: [], members: [] }

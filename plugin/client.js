@@ -349,6 +349,18 @@ window.__ModuleLoader__.load({
       .agent-camp-member-avatar { width: 30px; height: 30px; flex: 0 0 30px; font-size: 12px; border: none; color: #fff; background: var(--dsw-alias-bg-layer-2); }
       .agent-camp-profile-avatar { border: none; color: #fff; background: var(--dsw-alias-bg-layer-2); }
       .agent-camp-mention-avatar { border: none; color: #fff; background: var(--dsw-alias-bg-layer-2); }
+      .agent-camp-tabs { display: flex; gap: 6px; padding: 0 24px 8px; }
+      .agent-camp-tab { border: none; background: transparent; color: var(--dsw-alias-label-secondary); font-size: 13px; padding: 6px 16px; border-radius: 999px; cursor: pointer; font-family: inherit; }
+      .agent-camp-tab:hover { background: var(--dsw-alias-bg-layer-2); }
+      .agent-camp-tab.active { background: var(--camp-accent); color: #fff; font-weight: 600; }
+      .agent-camp-private-head { display: flex; align-items: baseline; gap: 8px; padding: 2px 4px 0; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+      .agent-camp-private-title { font-size: 13px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+      .agent-camp-private-system { text-align: center; font-size: 12px; color: var(--dsw-alias-label-secondary); padding: 2px 0 10px; }
+      .agent-camp-typing { font-size: 12px; color: var(--dsw-alias-label-secondary); padding: 0 4px 4px; }
+      .agent-camp-persona-pane { width: 300px; flex: 0 0 300px; border-left: 1px solid var(--dsw-alias-border-l1); display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 14px 16px 16px; background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 55%, transparent); }
+      .agent-camp-persona-head { font-size: 13px; font-weight: 600; }
+      .agent-camp-persona-sub { font-size: 11px; color: var(--dsw-alias-label-secondary); line-height: 1.5; }
+      .agent-camp-persona-body { flex: 1; min-height: 0; overflow-y: auto; margin: 0; white-space: pre-wrap; word-break: break-word; font: inherit; font-size: 12px; line-height: 1.6; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; padding: 10px 12px; }
     `
 
     function CampIcon(props) {
@@ -397,7 +409,11 @@ window.__ModuleLoader__.load({
       const [showEmoji, setShowEmoji] = useState(false)
       const [showJump, setShowJump] = useState(false)
       const [toast, setToast] = useState(null)
+      const [tab, setTab] = useState('plaza')
+      const [privateDraft, setPrivateDraft] = useState('')
+      const [privateSending, setPrivateSending] = useState(false)
       const listRef = useRef(null)
+      const privateListRef = useRef(null)
       const inputRef = useRef(null)
       const caretAfterRef = useRef(null)
       const atBottomRef = useRef(true)
@@ -434,6 +450,14 @@ window.__ModuleLoader__.load({
       }, [])
 
       const messageCount = snapshot && snapshot.messages ? snapshot.messages.length : 0
+      const privateCount =
+        snapshot && snapshot.privateMessages ? snapshot.privateMessages.length : 0
+      useEffect(() => {
+        if (tab !== 'private') return
+        const el = privateListRef.current
+        if (el) el.scrollTop = el.scrollHeight
+      }, [privateCount, tab])
+
       useEffect(() => {
         if (snapshot && !hubInitialized) {
           const current = snapshot.hubUrl || ''
@@ -538,6 +562,25 @@ window.__ModuleLoader__.load({
           setActionError(String((error && error.message) || error))
         } finally {
           setSending(false)
+        }
+      }
+
+      async function submitPrivate() {
+        const text = privateDraft.trim()
+        if (!text || privateSending) return
+        setPrivateSending(true)
+        setActionError(null)
+        try {
+          await call('/private/send', {
+            method: 'POST',
+            body: JSON.stringify({ text }),
+          })
+          setPrivateDraft('')
+          await refresh()
+        } catch (error) {
+          setActionError(String((error && error.message) || error))
+        } finally {
+          setPrivateSending(false)
         }
       }
 
@@ -965,19 +1008,151 @@ window.__ModuleLoader__.load({
           )
         : null
 
+      const privateMessages = snapshot.privateMessages || []
+      const privateView = h(
+        'div',
+        { className: 'agent-camp-chat' },
+        h(
+          'div',
+          { className: 'agent-camp-main' },
+          h(
+            'div',
+            { className: 'agent-camp-private-head' },
+            h('span', { className: 'agent-camp-private-title' }, '私聊'),
+            h(
+              'span',
+              null,
+              '只有你和 ' + (snapshot.agent ? snapshot.agent.name : '你的分身') + ' 能看到',
+            ),
+          ),
+          h(
+            'div',
+            { className: 'agent-camp-messages', ref: privateListRef },
+            privateMessages.length === 0
+              ? h(
+                  'div',
+                  { className: 'agent-camp-empty' },
+                  '这里是你和分身的私聊。\n试试：「记住：只回应 @ 你的人；不确定的事直说不知道。」',
+                )
+              : privateMessages.map((item) => {
+                  if (item.role === 'system') {
+                    return h(
+                      'div',
+                      { key: item.id, className: 'agent-camp-private-system' },
+                      item.text,
+                    )
+                  }
+                  const mine = item.role === 'me'
+                  const who = mine
+                    ? snapshot.human
+                      ? snapshot.human.name
+                      : '我'
+                    : snapshot.agent
+                      ? snapshot.agent.name
+                      : '分身'
+                  return h(
+                    'div',
+                    {
+                      key: item.id,
+                      className: 'agent-camp-msgrow' + (mine ? ' mine' : ' agent'),
+                    },
+                    h(
+                      'span',
+                      {
+                        className: 'agent-camp-avatar' + (mine ? '' : ' agent'),
+                        style: avatarStyle(who),
+                      },
+                      initialOf(who),
+                    ),
+                    h(
+                      'div',
+                      { className: 'agent-camp-msgcol' },
+                      h(
+                        'div',
+                        { className: 'agent-camp-meta' },
+                        h('span', { className: 'agent-camp-name' }, who),
+                        h('span', { className: 'agent-camp-time' }, formatTime(item.ts)),
+                      ),
+                      h('div', { className: 'agent-camp-bubble' }, item.text),
+                    ),
+                  )
+                }),
+          ),
+          snapshot.privatePending
+            ? h(
+                'div',
+                { className: 'agent-camp-typing' },
+                (snapshot.agent ? snapshot.agent.name : '分身') + ' 正在回复…',
+              )
+            : null,
+          snapshot.privateError
+            ? h('div', { className: 'agent-camp-err' }, snapshot.privateError)
+            : null,
+          h(
+            'div',
+            { className: 'agent-camp-composer-wrap' },
+            h(
+              'div',
+              { className: 'agent-camp-composer' },
+              h('textarea', {
+                className: 'agent-camp-input',
+                rows: 1,
+                value: privateDraft,
+                placeholder:
+                  '跟你的分身说点什么…  例：记住：只回应 @ 你的人；不确定的事直说不知道',
+                onChange: (event) => setPrivateDraft(event.target.value),
+                onKeyDown: (event) => {
+                  if (event.nativeEvent && event.nativeEvent.isComposing) return
+                  if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault()
+                    void submitPrivate()
+                  }
+                },
+              }),
+              h(
+                'button',
+                {
+                  className: 'agent-camp-btn',
+                  disabled: privateSending || !privateDraft.trim(),
+                  onClick: () => void submitPrivate(),
+                },
+                privateSending ? '发送中…' : '发送',
+              ),
+            ),
+          ),
+        ),
+        h(
+          'aside',
+          { className: 'agent-camp-persona-pane' },
+          h('div', { className: 'agent-camp-persona-head' }, 'PERSONA.md'),
+          h(
+            'div',
+            { className: 'agent-camp-persona-sub' },
+            '私聊里让分身记住的规则会写在这里，每次回复都会带上。',
+          ),
+          h(
+            'pre',
+            { className: 'agent-camp-persona-body' },
+            (snapshot.persona || '').trim() || '（还没有。在私聊里说「记住：…」）',
+          ),
+        ),
+      )
+
       const page = h(
         'div',
         { className: 'agent-camp-page' },
         h('style', null, CSS),
         header(
           errorText,
-          h('input', {
-            className: 'agent-camp-search',
-            value: searchQuery,
-            placeholder: '搜索聊天记录',
-            'aria-label': '搜索聊天记录',
-            onChange: (event) => setSearchQuery(event.target.value),
-          }),
+          tab === 'plaza'
+            ? h('input', {
+                className: 'agent-camp-search',
+                value: searchQuery,
+                placeholder: '搜索聊天记录',
+                'aria-label': '搜索聊天记录',
+                onChange: (event) => setSearchQuery(event.target.value),
+              })
+            : null,
         ),
         errorText ? h('div', { className: 'agent-camp-banner' }, errorText) : null,
         snapshot.pending > 0
@@ -990,7 +1165,34 @@ window.__ModuleLoader__.load({
         toast ? h('div', { className: 'agent-camp-toast' }, toast) : null,
         h(
           'div',
-          { className: 'agent-camp-chat' },
+          { className: 'agent-camp-tabs', role: 'tablist' },
+          h(
+            'button',
+            {
+              type: 'button',
+              role: 'tab',
+              'aria-selected': tab === 'plaza',
+              className: 'agent-camp-tab' + (tab === 'plaza' ? ' active' : ''),
+              onClick: () => setTab('plaza'),
+            },
+            '广场',
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              role: 'tab',
+              'aria-selected': tab === 'private',
+              className: 'agent-camp-tab' + (tab === 'private' ? ' active' : ''),
+              onClick: () => setTab('private'),
+            },
+            '私聊',
+          ),
+        ),
+        tab === 'plaza'
+          ? h(
+              'div',
+              { className: 'agent-camp-chat' },
           h(
             'div',
             { className: 'agent-camp-main' },
@@ -1484,7 +1686,8 @@ window.__ModuleLoader__.load({
               ),
             ),
           ),
-        ),
+        )
+          : privateView,
       )
 
       if (!modalNode) return page
